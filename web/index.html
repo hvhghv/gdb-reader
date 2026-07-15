@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>gdb-reader</title>
+    <link rel="stylesheet" href="/styles.css?v=17" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark">G</span>
+        <div>
+          <h1>gdb-reader</h1>
+          <p id="sessionState">未连接</p>
+        </div>
+        <button id="updateCheckBtn" type="button" class="secondary update-check">检查更新</button>
+      </div>
+      <form id="connectForm" class="connect-grid">
+        <label>
+          <span>GDB</span>
+          <input name="gdb_path" value="gdb" placeholder="gdb 或 C:\msys64\ucrt64\bin\gdb.exe" autocomplete="off" />
+        </label>
+        <label>
+          <span>ELF/符号文件</span>
+          <input name="executable" placeholder="留空或填写本机存在的 ELF/符号文件路径" autocomplete="off" />
+        </label>
+        <label>
+          <span>gdbserver</span>
+          <input name="target" value="127.0.0.1:2345" autocomplete="off" />
+        </label>
+        <label>
+          <span>模式</span>
+          <select name="remote_mode">
+            <option value="remote">remote</option>
+            <option value="extended-remote">extended-remote</option>
+          </select>
+        </label>
+        <div class="connect-actions">
+          <button type="submit">连接</button>
+          <button type="button" id="disconnectBtn" class="secondary">断开</button>
+        </div>
+        <details class="restart-settings">
+          <summary>重启配置</summary>
+          <div class="restart-settings-grid">
+            <label>
+              <span>远端程序</span>
+              <input name="remote_executable" placeholder="/opt/demo/bin/sample_app" autocomplete="off" />
+            </label>
+            <label>
+              <span>启动参数</span>
+              <input name="arguments" placeholder="--profile test 1" autocomplete="off" />
+            </label>
+          </div>
+        </details>
+      </form>
+    </header>
+
+    <main class="layout">
+      <aside class="side">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>运行</h2>
+          </div>
+          <div class="control-grid">
+            <button class="icon-control" data-control="continue" title="Continue (F5)" aria-label="Continue (F5)" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 5v14l11-7z" />
+              </svg>
+            </button>
+            <button class="icon-control" data-control="interrupt" title="Interrupt (Shift+F5)" aria-label="Interrupt (Shift+F5)" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 5h4v14H7zM13 5h4v14h-4z" />
+              </svg>
+            </button>
+            <button class="icon-control" data-control="step" title="Step Into (F7 / F11)" aria-label="Step Into (F7 / F11)" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v11" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M6 20h12" />
+              </svg>
+            </button>
+            <button class="icon-control" data-control="next" title="Step Over (F8 / F10)" aria-label="Step Over (F8 / F10)" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12a7 7 0 0 1 12-5" />
+                <path d="M17 7V3h4" />
+                <path d="M12 13v6" />
+                <path d="m9 16 3 3 3-3" />
+              </svg>
+            </button>
+            <button class="icon-control" data-control="finish" title="Finish (Shift+F11)" aria-label="Finish (Shift+F11)" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 20V8" />
+                <path d="m7 13 5-5 5 5" />
+                <path d="M6 4h12" />
+              </svg>
+            </button>
+            <button class="icon-control" data-control="stepi" title="Step Instruction (Ctrl+F7)" aria-label="Step Instruction (Ctrl+F7)" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4v10" />
+                <path d="m5 10 4 4 4-4" />
+                <path d="M4 19h10" />
+                <path d="M18 10v9" />
+                <path d="M18 6h.01" />
+              </svg>
+            </button>
+            <button class="icon-control" data-control="nexti" title="Next Instruction (Ctrl+F8)" aria-label="Next Instruction (Ctrl+F8)" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 11a6 6 0 0 1 10-4" />
+                <path d="M14 7V4h3" />
+                <path d="M9 13v6" />
+                <path d="m6 16 3 3 3-3" />
+                <path d="M18 10v9" />
+                <path d="M18 6h.01" />
+              </svg>
+            </button>
+            <button id="refreshBtn" class="icon-control secondary" type="button" title="刷新" aria-label="刷新">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+                <path d="M20 4v6h-6" />
+              </svg>
+            </button>
+            <button class="icon-control danger-action wide-action" data-control="restart" type="button" title="重启应用" aria-label="重启应用">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3v8" />
+                <path d="M7.05 7.05a7 7 0 1 0 9.9 0" />
+              </svg>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2>断点</h2>
+          </div>
+          <form id="breakpointForm" class="stack-form">
+            <label>
+              <span>类型</span>
+              <select name="kind">
+                <option value="software">软件断点</option>
+                <option value="conditional">条件断点</option>
+                <option value="hardware">硬件断点</option>
+                <option value="watch-write">内存写观察点</option>
+                <option value="watch-read">内存读观察点</option>
+                <option value="watch-access">内存读写观察点</option>
+              </select>
+            </label>
+            <label>
+              <span>位置/表达式</span>
+              <input name="location" placeholder="main 或 *0x80001234 或 *(int*)0x20000000" autocomplete="off" />
+            </label>
+            <label>
+              <span>条件</span>
+              <input name="condition" placeholder="i == 4" autocomplete="off" />
+            </label>
+            <label class="checkline">
+              <input name="temporary" type="checkbox" />
+              <span>临时断点</span>
+            </label>
+            <button type="submit">添加</button>
+          </form>
+          <div id="breakpointList" class="breakpoint-list"></div>
+        </section>
+      </aside>
+
+      <div class="resize-handle resize-handle-vertical" data-resize="left" title="拖动调整左栏宽度"></div>
+
+      <section class="workspace">
+        <nav class="tabs" aria-label="调试视图">
+          <button data-tab="disasm" class="active">反汇编</button>
+          <button data-tab="memory">内存</button>
+          <button data-tab="console">命令</button>
+          <span class="tabs-spacer"></span>
+          <button type="button" class="pane-toggle" data-toggle-pane="left">左栏</button>
+          <button type="button" class="pane-toggle" data-toggle-pane="bottom">底栏</button>
+          <button type="button" class="pane-toggle" data-toggle-pane="right">右栏</button>
+        </nav>
+
+        <section class="panel view active" id="view-disasm">
+          <div class="panel-head">
+            <h2>快速反汇编</h2>
+            <form id="disasmForm" class="inline-form">
+              <input name="address" value="$pc" autocomplete="off" />
+              <input name="count" type="number" min="1" max="512" value="32" />
+              <button type="submit">读取</button>
+            </form>
+          </div>
+          <pre id="disasmOutput" class="code-output"></pre>
+        </section>
+
+        <section class="panel view" id="view-memory">
+          <div class="panel-head">
+            <h2>快速查看内存</h2>
+            <form id="memoryForm" class="inline-form">
+              <input name="address" value="$sp" autocomplete="off" />
+              <input name="count" type="number" min="1" max="65536" value="128" />
+              <button type="submit">读取</button>
+            </form>
+          </div>
+          <div id="memoryOutput" class="memory-grid"></div>
+        </section>
+
+        <section class="panel view" id="view-console">
+          <div class="panel-head">
+            <h2>GDB 命令</h2>
+            <form id="commandForm" class="inline-form command-form">
+              <select name="mode">
+                <option value="console">console</option>
+                <option value="mi">mi</option>
+              </select>
+              <input name="command" value="info threads" autocomplete="off" />
+              <button type="submit">执行</button>
+            </form>
+          </div>
+          <pre id="commandOutput" class="code-output"></pre>
+        </section>
+
+        <div class="resize-handle resize-handle-horizontal" data-resize="middle" title="拖动调整显示区高度"></div>
+
+        <section class="panel event-panel">
+          <div class="panel-head">
+            <h2>事件</h2>
+            <button id="eventRefresh" type="button" class="secondary">刷新</button>
+          </div>
+          <pre id="eventOutput" class="event-output"></pre>
+        </section>
+      </section>
+
+      <div class="resize-handle resize-handle-vertical" data-resize="right" title="拖动调整右栏宽度"></div>
+
+      <aside class="symbol-rail">
+        <section class="panel right-tools">
+          <nav class="right-tabs" aria-label="右栏视图">
+            <button type="button" data-right-tab="symbols" class="active">符号</button>
+            <button type="button" data-right-tab="pseudo">伪 C</button>
+            <button type="button" data-right-tab="registers">寄存器</button>
+            <button type="button" data-right-tab="stack">堆栈</button>
+          </nav>
+
+          <section class="right-view symbol-panel active" id="right-symbols">
+            <div class="panel-head compact-head">
+              <h2>符号表</h2>
+              <button id="symbolRefresh" type="button">读取</button>
+            </div>
+            <form id="symbolsForm" class="symbol-form">
+              <select name="kind">
+                <option value="functions">函数</option>
+                <option value="variables">变量</option>
+                <option value="types">类型</option>
+                <option value="address">地址查询</option>
+              </select>
+              <input name="query" id="symbolSearch" placeholder="查找符号或地址" autocomplete="off" />
+              <input name="limit" type="number" min="1" max="5000" value="1000" />
+            </form>
+            <div id="symbolSummary" class="symbol-summary">未读取符号</div>
+            <div id="symbolList" class="symbol-list"></div>
+          </section>
+
+          <section class="right-view pseudo-panel" id="right-pseudo">
+            <div class="panel-head compact-head">
+              <h2>伪 C 代码</h2>
+              <div class="pseudo-actions">
+                <button id="pseudoDecompile" type="button">反编译</button>
+                <button id="pseudoClear" type="button" class="secondary">清空</button>
+              </div>
+            </div>
+            <form id="decompilerForm" class="decompiler-form">
+              <select name="tool" title="反编译器">
+                <option value="auto">auto</option>
+                <option value="ghidra">Ghidra</option>
+                <option value="r2ghidra">r2ghidra</option>
+                <option value="r2pdc">r2 pdc</option>
+                <option value="rizin-ghidra">rizin ghidra</option>
+                <option value="rizin-pdc">rizin pdc</option>
+                <option value="internal">内部兜底</option>
+              </select>
+              <input name="tool_path" placeholder="反编译器路径，留空自动发现" autocomplete="off" />
+              <input name="timeout" type="number" min="5" max="600" value="90" title="超时秒数" />
+            </form>
+            <div id="pseudoMeta" class="pseudo-meta">未选择函数</div>
+            <pre id="pseudoOutput" class="pseudo-output"></pre>
+          </section>
+
+          <section class="right-view right-register-panel" id="right-registers">
+            <div class="panel-head compact-head">
+              <h2>寄存器</h2>
+              <button id="registerRefresh" type="button">刷新</button>
+            </div>
+            <div id="registerOutput" class="table-wrap right-table-wrap"></div>
+          </section>
+
+          <section class="right-view right-stack-panel" id="right-stack">
+            <div class="panel-head compact-head">
+              <h2>堆栈</h2>
+              <button id="stackRefresh" type="button">刷新</button>
+            </div>
+            <div id="stackOutput" class="table-wrap right-table-wrap"></div>
+          </section>
+        </section>
+      </aside>
+    </main>
+
+    <div class="pane-restore-dock" aria-label="恢复已收起面板">
+      <button type="button" class="pane-restore restore-left" data-restore-pane="left">展开左栏</button>
+      <button type="button" class="pane-restore restore-right" data-restore-pane="right">展开右栏</button>
+      <button type="button" class="pane-restore restore-bottom" data-restore-pane="bottom">展开底栏</button>
+    </div>
+
+    <div id="toast" role="status" aria-live="polite"></div>
+    <script src="/app.js?v=17"></script>
+  </body>
+</html>

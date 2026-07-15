@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gdb-reader"
+version = "0.1.0"
+description = "Browser based GDB/gdbserver visual inspection panel"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-3.0-or-later" }
+authors = [{ name = "gdb-reader contributors" }]
+
+[project.scripts]
+gdb-reader = "gdb_reader.server:main"
+
+[tool.setuptools.packages.find]
+include = ["gdb_reader*"]

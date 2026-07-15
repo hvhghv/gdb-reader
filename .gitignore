@@ -26,6 +26,14 @@ share/python-wheels/
 *.egg
 MANIFEST
 
+# Local decompiler engines
+engines/ghidra/*
+!engines/ghidra/.gitkeep
+engines/radare2/*
+!engines/radare2/.gitkeep
+engines/rizin/*
+!engines/rizin/.gitkeep
+
 # PyInstaller
 #   Usually these files are written by a python script from a template
 #   before PyInstaller builds the exe, so as to inject date/other infos into it.

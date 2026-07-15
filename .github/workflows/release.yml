@@ -1,0 +1,58 @@
+name: Release Packages
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Build update packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build packages
+        run: python scripts/package_release.py --version "${GITHUB_REF_NAME:-manual}"
+
+      - name: Validate package structure
+        run: python scripts/ci/check_update_package.py --dist dist
+
+      - name: Upload Windows action artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdb-reader-windows-x64
+          path: dist/action/gdb-reader-windows-x64/*
+          if-no-files-found: error
+
+      - name: Upload Linux action artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdb-reader-linux-x64
+          path: dist/action/gdb-reader-linux-x64/*
+          if-no-files-found: error
+
+      - name: Upload macOS action artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdb-reader-macos-x64
+          path: dist/action/gdb-reader-macos-x64/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release assets
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/release/*

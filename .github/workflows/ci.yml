@@ -1,0 +1,211 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+        python-version:
+          - "3.10"
+          - "3.11"
+          - "3.12"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Show Python version
+        run: python --version
+
+      - name: Compile Python files
+        run: python -m compileall gdb_reader scripts tests
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -p "test*.py" -v
+
+      - name: Run service smoke test
+        run: python scripts/ci/run_server_smoke.py
+
+      - name: Check PowerShell scripts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $paths = Get-ChildItem -Recurse -Filter *.ps1 | Select-Object -ExpandProperty FullName
+          foreach ($path in $paths) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | ForEach-Object { Write-Error "${path}: $($_.Message)" }
+              exit 1
+            }
+          }
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-logs-${{ matrix.os }}-${{ matrix.python-version }}
+          path: build/ci/logs
+          if-no-files-found: ignore
+
+  gdbserver-integration:
+    name: Linux gdbserver integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install debug tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc gdb gdbserver
+
+      - name: Compile Python files
+        run: python -m compileall gdb_reader scripts tests
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -p "test*.py" -v
+
+      - name: Run gdbserver integration test
+        run: python scripts/ci/run_gdbserver_integration.py
+
+      - name: Upload gdbserver logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gdbserver-integration-logs
+          path: build/ci/logs
+          if-no-files-found: ignore
+
+  frontend-shortcuts:
+    name: Frontend shortcut keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-ci.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Run frontend shortcut test
+        run: python scripts/ci/run_frontend_shortcuts.py
+
+      - name: Upload frontend logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-shortcut-logs
+          path: build/ci/logs
+          if-no-files-found: ignore
+
+  external-engines:
+    name: External decompiler engines
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Java for Ghidra
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install native tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc unzip
+          sudo apt-get install -y radare2 || true
+          sudo apt-get install -y rizin || true
+
+      - name: Install Ghidra into project engines
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GHIDRA_RELEASE_TAG: ${{ vars.GHIDRA_RELEASE_TAG }}
+        run: python scripts/ci/install_ghidra.py
+
+      - name: Check external decompiler engines
+        run: python scripts/ci/check_external_engines.py --require-ghidra --timeout 240
+
+      - name: Upload engine logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: external-engine-logs
+          path: build/ci/logs
+          if-no-files-found: ignore
+
+  update-packages:
+    name: Update package structure
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Build update packages
+        run: python scripts/package_release.py --version ci
+
+      - name: Validate update package structure
+        run: python scripts/ci/check_update_package.py --dist dist
+
+      - name: Upload package preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-package-preview
+          path: |
+            dist/release/*
+            dist/action/**/*
+          if-no-files-found: ignore
