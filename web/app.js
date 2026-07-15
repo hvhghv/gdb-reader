@@ -741,11 +741,12 @@ function renderSymbols() {
         ${symbols
           .map((symbol) => {
             const address = symbol.address || "";
-            const selected = address && address === state.selectedSymbolAddress ? " active" : "";
+            const name = symbol.name || "";
+            const selected = isSelectedSymbol(address, name) ? " active" : "";
             return `
-              <tr class="symbol-row${selected}" data-symbol-address="${escapeHtml(address)}" data-symbol-name="${escapeHtml(symbol.name || "")}">
+              <tr class="symbol-row${selected}" data-symbol-address="${escapeHtml(address)}" data-symbol-name="${escapeHtml(name)}">
                 <td class="symbol-address">${escapeHtml(address)}</td>
-                <td class="symbol-name" title="${escapeHtml(symbol.name || "")}">${escapeHtml(symbol.name || "")}</td>
+                <td class="symbol-name" title="${escapeHtml(name)}">${escapeHtml(name)}</td>
                 <td class="symbol-section" title="${escapeHtml(symbol.section || "")}">${escapeHtml(symbol.section || "")}</td>
               </tr>
             `;
@@ -757,29 +758,31 @@ function renderSymbols() {
 }
 
 async function jumpToSymbol(address, name) {
-  if (!address) return;
+  const target = address || name;
+  if (!target) return;
   if (address !== state.selectedSymbolAddress || (name || "") !== state.selectedSymbolName) {
     $("#pseudoOutput").textContent = "";
   }
   state.selectedSymbolAddress = address;
   state.selectedSymbolName = name || "";
   updatePseudoMeta();
-  $("#disasmForm").elements.address.value = address;
-  activateTab("disasm");
+  $("#disasmForm").elements.address.value = target;
+  activateTab("disasm", { refresh: false });
   await loadDisasm();
-  renderSymbols();
+  paintSymbolSelection();
   showToast(`已跳转到 ${name || address}`);
 }
 
 function selectSymbol(address, name) {
-  if (!address) return;
+  const target = address || name;
+  if (!target) return;
   if (address !== state.selectedSymbolAddress || (name || "") !== state.selectedSymbolName) {
     $("#pseudoOutput").textContent = "";
   }
   state.selectedSymbolAddress = address;
   state.selectedSymbolName = name || "";
   updatePseudoMeta();
-  renderSymbols();
+  paintSymbolSelection();
 }
 
 function updatePseudoMeta() {
@@ -787,7 +790,18 @@ function updatePseudoMeta() {
   const address = state.selectedSymbolAddress;
   const name = state.selectedSymbolName;
   if (output.textContent.trim()) return;
-  $("#pseudoMeta").textContent = address ? `${name || "已选择函数"} @ ${address}` : "未选择函数";
+  $("#pseudoMeta").textContent = address ? `${name || "已选择函数"} @ ${address}` : name ? `${name} @ 符号名` : "未选择函数";
+}
+
+function isSelectedSymbol(address, name) {
+  if (!address && !name) return false;
+  return (address || "") === state.selectedSymbolAddress && (name || "") === state.selectedSymbolName;
+}
+
+function paintSymbolSelection() {
+  $$("#symbolList .symbol-row").forEach((row) => {
+    row.classList.toggle("active", isSelectedSymbol(row.dataset.symbolAddress || "", row.dataset.symbolName || ""));
+  });
 }
 
 function handleSymbolClick(event) {
@@ -819,11 +833,13 @@ function table(headers, rows) {
   `;
 }
 
-function activateTab(tab) {
+function activateTab(tab, options = {}) {
   state.activeTab = tab;
   $$(".tabs button[data-tab]").forEach((button) => button.classList.toggle("active", button.dataset.tab === tab));
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === `view-${tab}`));
-  refreshActiveView().catch((error) => showToast(error.message, "error"));
+  if (options.refresh !== false) {
+    refreshActiveView().catch((error) => showToast(error.message, "error"));
+  }
 }
 
 function activateRightTab(tab) {

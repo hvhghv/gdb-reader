@@ -42,15 +42,21 @@ class SessionCommandTests(unittest.TestCase):
         symbols = parse_symbol_lines(
             [
                 "All defined functions:",
+                "File tests/fixtures/debuggee.c:",
+                "23: int main(int, char **);",
                 "Non-debugging symbols:",
                 "0x00004898  _init",
                 "0x000048b4  svp_acl_mdl_get_num_inputs@plt",
             ]
         )
-        self.assertEqual(symbols[0]["address"], "0x00004898")
-        self.assertEqual(symbols[0]["name"], "_init")
-        self.assertEqual(symbols[0]["section"], "Non-debugging symbols")
-        self.assertEqual(symbols[1]["name"], "svp_acl_mdl_get_num_inputs@plt")
+        self.assertEqual(symbols[0]["address"], "")
+        self.assertEqual(symbols[0]["name"], "main")
+        self.assertEqual(symbols[0]["line"], "23")
+        self.assertEqual(symbols[0]["section"], "File tests/fixtures/debuggee.c")
+        self.assertEqual(symbols[1]["address"], "0x00004898")
+        self.assertEqual(symbols[1]["name"], "_init")
+        self.assertEqual(symbols[1]["section"], "Non-debugging symbols")
+        self.assertEqual(symbols[2]["name"], "svp_acl_mdl_get_num_inputs@plt")
 
     def test_session_config_reads_restart_fields(self) -> None:
         config = SessionConfig.from_mapping(

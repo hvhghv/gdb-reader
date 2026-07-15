@@ -25,6 +25,7 @@ async def main() -> int:
     server = start_server(port)
     base_url = f"http://127.0.0.1:{port}"
     actions: list[str] = []
+    disasm_requests: list[str] = []
     try:
         wait_for_port("127.0.0.1", port)
         async with async_playwright() as pw:
@@ -55,6 +56,40 @@ async def main() -> int:
                 if "/api/events" in request.url:
                     await route.fulfill(status=200, content_type="application/json", body='{"records":[]}')
                     return
+                if "/api/symbols" in request.url:
+                    await route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps(
+                            {
+                                "kind": "functions",
+                                "query": "",
+                                "lines": ["23: int main(int, char **);"],
+                                "symbols": [
+                                    {
+                                        "address": "",
+                                        "name": "main",
+                                        "line": "23",
+                                        "section": "tests/fixtures/debuggee.c",
+                                        "raw": "23: int main(int, char **);",
+                                    }
+                                ],
+                                "truncated": False,
+                            }
+                        ),
+                    )
+                    return
+                if "/api/disassemble" in request.url:
+                    from urllib.parse import parse_qs, urlparse
+
+                    query = parse_qs(urlparse(request.url).query)
+                    disasm_requests.append(query.get("address", [""])[-1])
+                    await route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body='{"lines":["0x00001000 <main>: ret"],"instructions":[]}',
+                    )
+                    return
                 await route.continue_()
 
             await page.route("**/api/**", api_route)
@@ -76,6 +111,10 @@ async def main() -> int:
                 await page.keyboard.press(key)
                 await wait_for_action(actions, expected)
 
+            await page.click("#symbolRefresh")
+            await page.dblclick("#symbolList .symbol-row")
+            await wait_for_disasm_request(disasm_requests, "main")
+
             await browser.close()
         print("frontend shortcut test passed")
         return 0
@@ -90,6 +129,15 @@ async def wait_for_action(actions: list[str], expected: str, timeout: float = 3.
             return
         await asyncio.sleep(0.05)
     raise AssertionError(f"expected shortcut action {expected!r}, got {actions!r}")
+
+
+async def wait_for_disasm_request(requests: list[str], expected: str, timeout: float = 3.0) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if expected in requests:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError(f"expected disassembly request for {expected!r}, got {requests!r}")
 
 
 def start_server(port: int) -> subprocess.Popen[str]:

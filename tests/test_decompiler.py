@@ -55,6 +55,24 @@ class DecompilerTests(unittest.TestCase):
         self.assertGreaterEqual(len(candidates), 1)
         self.assertEqual(candidates[0], str(local))
 
+    def test_project_local_ghidra_prefers_posix_launcher_on_posix(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            engine_root = pathlib.Path(tmp)
+            posix = engine_root / "ghidra" / "support" / "analyzeHeadless"
+            batch = engine_root / "ghidra" / "support" / "analyzeHeadless.bat"
+            posix.parent.mkdir(parents=True)
+            posix.write_text("", encoding="utf-8")
+            batch.write_text("", encoding="utf-8")
+
+            with (
+                mock.patch.object(decompiler, "ENGINES_ROOT", engine_root),
+                mock.patch.object(decompiler.os, "name", "posix"),
+            ):
+                candidates = decompiler._ghidra_candidates()
+
+        self.assertGreaterEqual(len(candidates), 2)
+        self.assertEqual(candidates[0], str(posix))
+
     def test_find_executable_prefers_fixed_candidate_before_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             local = pathlib.Path(tmp) / "analyzeHeadless.bat"
@@ -76,7 +94,7 @@ class DecompilerTests(unittest.TestCase):
                 resolved = decompiler._resolve_explicit_path(
                     "ghidra",
                     "engines/ghidra",
-                    ["analyzeHeadless", "analyzeHeadless.bat"],
+                    decompiler._ghidra_script_names(),
                 )
 
         self.assertEqual(resolved, str(headless))

@@ -22,7 +22,7 @@ def main() -> int:
     process = start_server(port)
     base_url = f"http://127.0.0.1:{port}"
     try:
-        wait_for_http(f"{base_url}/api/health")
+        wait_for_http(f"{base_url}/api/health", process)
         health = request_json(f"{base_url}/api/health")
         assert_equal(health.get("ok"), True, "health ok")
 
@@ -81,17 +81,39 @@ def find_free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def wait_for_http(url: str, timeout: float = 10.0) -> None:
+def wait_for_http(url: str, process: subprocess.Popen[str] | None = None, timeout: float = 30.0) -> None:
     deadline = time.monotonic() + timeout
     last_error: Exception | None = None
     while time.monotonic() < deadline:
+        if process is not None and process.poll() is not None:
+            raise RuntimeError(f"server exited before {url} became ready: {server_diagnostics(process)}")
         try:
             request_json(url)
             return
         except Exception as exc:  # pragma: no cover - only used for retry diagnostics
             last_error = exc
             time.sleep(0.1)
-    raise RuntimeError(f"timed out waiting for {url}: {last_error}")
+    details = f"\n{server_diagnostics(process)}" if process is not None else ""
+    raise RuntimeError(f"timed out waiting for {url}: {last_error}{details}")
+
+
+def server_diagnostics(process: subprocess.Popen[str] | None) -> str:
+    return "\n".join(
+        [
+            f"server returncode: {process.poll() if process is not None else 'unknown'}",
+            f"stdout tail:\n{tail_file(LOG_DIR / 'server-smoke.out.log')}",
+            f"stderr tail:\n{tail_file(LOG_DIR / 'server-smoke.err.log')}",
+        ]
+    )
+
+
+def tail_file(path: Path, limit: int = 4000) -> str:
+    if not path.exists():
+        return "(missing)"
+    text = path.read_text(encoding="utf-8", errors="replace").strip()
+    if not text:
+        return "(empty)"
+    return text[-limit:]
 
 
 def request_json(url: str, expected_status: int = 200) -> dict[str, Any]:

@@ -1033,21 +1033,46 @@ def parse_symbol_lines(lines: list[str]) -> list[dict[str, str]]:
             section = stripped[:-1]
             continue
         match = re.match(r"^(0x[0-9a-fA-F]+)\s+(.+)$", stripped)
-        if not match:
+        if match:
+            address = match.group(1)
+            name = match.group(2).strip()
+            if not name:
+                continue
+            symbols.append(
+                {
+                    "address": address,
+                    "name": name,
+                    "section": section,
+                    "raw": stripped,
+                }
+            )
             continue
-        address = match.group(1)
-        name = match.group(2).strip()
-        if not name:
-            continue
-        symbols.append(
-            {
-                "address": address,
-                "name": name,
-                "section": section,
-                "raw": stripped,
-            }
-        )
+
+        debug_match = re.match(r"^(\d+):\s+(.+?);?$", stripped)
+        if debug_match:
+            signature = debug_match.group(2).strip()
+            name = _symbol_name_from_signature(signature)
+            if not name:
+                continue
+            symbols.append(
+                {
+                    "address": "",
+                    "name": name,
+                    "signature": signature,
+                    "line": debug_match.group(1),
+                    "section": section,
+                    "raw": stripped,
+                }
+            )
     return symbols
+
+
+def _symbol_name_from_signature(signature: str) -> str:
+    before_args = signature.split("(", 1)[0].strip()
+    if not before_args:
+        return ""
+    token = before_args.split()[-1]
+    return token.strip("*&")
 
 
 def tooling_status(gdb_path: str = "gdb") -> dict[str, Any]:

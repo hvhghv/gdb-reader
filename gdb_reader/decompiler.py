@@ -207,7 +207,7 @@ def _resolve_tool(tool: str, tool_path: str = "") -> DecompilerTool:
     command = _tool_command(tool)
     label = _tool_label(tool)
     if tool == "ghidra":
-        executable = _find_executable(tool, tool_path, ["analyzeHeadless", "analyzeHeadless.bat"], _ghidra_candidates())
+        executable = _find_executable(tool, tool_path, _ghidra_script_names(), _ghidra_candidates())
     elif tool in {"r2ghidra", "r2pdc"}:
         executable = _find_executable(tool, tool_path, ["r2", "r2.exe"], _radare_candidates())
     elif tool in {"rizin-ghidra", "rizin-pdc"}:
@@ -245,7 +245,7 @@ def _resolve_explicit_path(tool: str, explicit: str, names: list[str]) -> str:
     if path.is_dir():
         candidates = [path / name for name in names]
         if tool == "ghidra":
-            candidates.extend([path / "support" / "analyzeHeadless.bat", path / "support" / "analyzeHeadless"])
+            candidates.extend(path / "support" / name for name in _ghidra_script_names())
         for candidate in candidates:
             if candidate.is_file():
                 return str(candidate)
@@ -316,13 +316,11 @@ def _tool_label(tool: str) -> str:
 
 
 def _ghidra_candidates() -> list[str]:
+    script_names = _ghidra_script_names()
     local_patterns = [
-        str(ENGINES_ROOT / "ghidra" / "support" / "analyzeHeadless.bat"),
-        str(ENGINES_ROOT / "ghidra" / "support" / "analyzeHeadless"),
-        str(ENGINES_ROOT / "ghidra*" / "support" / "analyzeHeadless.bat"),
-        str(ENGINES_ROOT / "ghidra*" / "support" / "analyzeHeadless"),
-        str(ENGINES_ROOT / "*ghidra*" / "support" / "analyzeHeadless.bat"),
-        str(ENGINES_ROOT / "*ghidra*" / "support" / "analyzeHeadless"),
+        *(str(ENGINES_ROOT / "ghidra" / "support" / name) for name in script_names),
+        *(str(ENGINES_ROOT / "ghidra*" / "support" / name) for name in script_names),
+        *(str(ENGINES_ROOT / "*ghidra*" / "support" / name) for name in script_names),
     ]
     system_patterns = [
         r"C:\software\ghidra*\support\analyzeHeadless.bat",
@@ -340,6 +338,12 @@ def _ghidra_candidates() -> list[str]:
     for pattern in system_patterns:
         values.extend(glob.glob(pattern))
     return _dedupe(values)
+
+
+def _ghidra_script_names() -> list[str]:
+    if os.name == "nt":
+        return ["analyzeHeadless.bat", "analyzeHeadless"]
+    return ["analyzeHeadless", "analyzeHeadless.bat"]
 
 
 def _radare_candidates() -> list[str]:
