@@ -70,7 +70,7 @@ public class GdbReaderDecompile extends GhidraScript {
 	}
 
 	private Function functionFromAddress(String target) {
-		Address address = parseAddress(target);
+		Address address = parseTargetAddress(target);
 		if (address == null) {
 			return null;
 		}
@@ -94,7 +94,7 @@ public class GdbReaderDecompile extends GhidraScript {
 		return null;
 	}
 
-	private Address parseAddress(String raw) {
+	private Address parseTargetAddress(String raw) {
 		String value = raw == null ? "" : raw.trim();
 		if (!value.matches("(?i)^(0x)?[0-9a-f]+$")) {
 			return null;
