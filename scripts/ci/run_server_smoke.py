@@ -5,9 +5,11 @@ import json
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = ROOT / "build" / "ci" / "logs"
 LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+sys.path.insert(0, str(ROOT))
+
+from gdb_reader.server import ApiHandler  # noqa: E402
 
 
 def main() -> int:
@@ -56,7 +62,9 @@ def main() -> int:
         stop_process(process)
 
 
-def start_server(port: int) -> subprocess.Popen[str]:
+def start_server(port: int) -> Any:
+    if sys.platform == "darwin":
+        return InProcessServer(port)
     stdout = open(LOG_DIR / "server-smoke.out.log", "w", encoding="utf-8")
     stderr = open(LOG_DIR / "server-smoke.err.log", "w", encoding="utf-8")
     return subprocess.Popen(
@@ -74,6 +82,29 @@ def start_server(port: int) -> subprocess.Popen[str]:
         stderr=stderr,
         text=True,
     )
+
+
+class InProcessServer:
+    def __init__(self, port: int) -> None:
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), ApiHandler)
+        self.thread = threading.Thread(target=self.httpd.serve_forever, name="server-smoke-httpd", daemon=True)
+        self.thread.start()
+
+    def poll(self) -> int | None:
+        return None if self.thread.is_alive() else 0
+
+    def terminate(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+    def kill(self) -> None:
+        self.terminate()
+
+    def wait(self, timeout: float | None = None) -> int:
+        self.thread.join(timeout)
+        if self.thread.is_alive():
+            raise subprocess.TimeoutExpired("server-smoke-httpd", timeout)
+        return 0
 
 
 def find_free_port() -> int:

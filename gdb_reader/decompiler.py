@@ -103,6 +103,7 @@ def _run_ghidra(headless: str, binary: str, target: str, name: str, timeout: int
 
     with tempfile.TemporaryDirectory(prefix="gdb-reader-ghidra-") as tmp:
         project_dir = pathlib.Path(tmp) / "project"
+        project_dir.mkdir(parents=True, exist_ok=True)
         project_name = "gdb_reader"
         args = [
             headless,
