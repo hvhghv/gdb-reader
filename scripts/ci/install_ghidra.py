@@ -20,6 +20,7 @@ REPO_API = "https://api.github.com/repos/NationalSecurityAgency/ghidra"
 
 def main() -> int:
     if has_headless(GHIDRA_DEST):
+        ensure_ghidra_executables(GHIDRA_DEST)
         print(f"Ghidra already installed at {GHIDRA_DEST}")
         return 0
 
@@ -32,6 +33,7 @@ def main() -> int:
     install_from_archive(archive)
     if not has_headless(GHIDRA_DEST):
         raise RuntimeError(f"installed Ghidra is missing support/analyzeHeadless: {GHIDRA_DEST}")
+    ensure_ghidra_executables(GHIDRA_DEST)
     print(f"Installed Ghidra {release.get('tag_name', '')} into {GHIDRA_DEST}")
     return 0
 
@@ -92,7 +94,6 @@ def install_from_archive(archive: Path) -> None:
     if GHIDRA_DEST.exists():
         shutil.rmtree(GHIDRA_DEST)
     shutil.copytree(source, GHIDRA_DEST)
-    ensure_executable(GHIDRA_DEST / "support" / "analyzeHeadless")
 
 
 def find_ghidra_root(extract_dir: Path) -> Path:
@@ -109,6 +110,19 @@ def has_headless(path: Path) -> bool:
 def ensure_executable(path: Path) -> None:
     if path.exists():
         path.chmod(path.stat().st_mode | 0o111)
+
+
+def ensure_ghidra_executables(root: Path) -> None:
+    for relative in (
+        "ghidraRun",
+        "support/analyzeHeadless",
+        "support/launch.sh",
+        "server/ghidraSvr",
+        "server/svrAdmin",
+    ):
+        ensure_executable(root / relative)
+    for script in root.rglob("*.sh"):
+        ensure_executable(script)
 
 
 if __name__ == "__main__":

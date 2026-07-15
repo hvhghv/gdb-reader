@@ -14,6 +14,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
 LOG_DIR = ROOT / "build" / "ci" / "logs"
+LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def main() -> int:
@@ -128,7 +129,7 @@ def request_text(url: str, expected_status: int = 200) -> str:
 def request_raw(url: str, expected_status: int = 200) -> bytes:
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
+        with LOCAL_OPENER.open(request, timeout=5) as response:
             status = int(response.status)
             body = response.read()
     except urllib.error.HTTPError as exc:

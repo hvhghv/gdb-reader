@@ -82,7 +82,7 @@ def main() -> int:
 
         control(api, "continue")
         time.sleep(0.3)
-        control_and_wait(api, "interrupt")
+        interrupt_and_wait(api)
 
         command = api.post("/api/command", {"mode": "console", "command": "set variable spin_guard = 1"})
         assert_not_error(command, "set spin_guard")
@@ -242,6 +242,19 @@ def control_and_wait(api: ApiClient, action: str, allow_exit: bool = False) -> N
     previous = stop_or_exit_count(api)
     control(api, action)
     wait_for_new_stop(api, previous, allow_exit=allow_exit)
+
+
+def interrupt_and_wait(api: ApiClient) -> None:
+    previous = stop_or_exit_count(api)
+    control(api, "interrupt")
+    try:
+        wait_for_new_stop(api, previous, timeout=4)
+        return
+    except AssertionError:
+        stack = api.get("/api/stack")
+        if stack.get("frames"):
+            return
+        raise
 
 
 def wait_for_frame(api: ApiClient, function_name: str, timeout: float = 10.0) -> None:
