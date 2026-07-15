@@ -123,6 +123,11 @@ def ensure_ghidra_executables(root: Path) -> None:
         ensure_executable(root / relative)
     for script in root.rglob("*.sh"):
         ensure_executable(script)
+    decompiler_os = root / "Ghidra" / "Features" / "Decompiler" / "os"
+    if decompiler_os.is_dir():
+        for native in decompiler_os.rglob("*"):
+            if native.is_file():
+                ensure_executable(native)
 
 
 if __name__ == "__main__":
